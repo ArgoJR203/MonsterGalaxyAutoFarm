@@ -22,6 +22,7 @@ TEMPLATE_REF_ORIGINS = {
     "quest_ok": (464, 718),
     "capture_modal": (566, 374),
     "map_idle": (17, 88),
+    "map_idle_open": (17, 86),
     "node_popup": (448, 676),
     "select_moga": (286, 626),
     "combat_ready": (454, 768),
@@ -39,6 +40,7 @@ TEMPLATE_PATHS = {
     "combat_ready": "templates/battle_red_go.png",
     "node_popup": "templates/popup_go.png",
     "map_idle": "templates/map_anchor.png",
+    "map_idle_open": "templates/map_anchor_open.png",
 }
 
 # Normalized (x, y) coordinates relative to the game window (0.0 to 1.0)

@@ -204,8 +204,8 @@ def detect_game_canvas(
     best_scale = 1.0
     best_loc = (0, 0)
 
-    # Coarse pass across scales 0.40 -> 1.80
-    for step in range(8, 37):
+    # Coarse pass across scales 0.30 -> 2.20 (supports 768p laptops through 4K displays)
+    for step in range(6, 45):
         scale = step * 0.05
         for key, tmpl in templates.items():
             if key not in ref_origins:

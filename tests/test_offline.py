@@ -55,6 +55,7 @@ PRIORITY_ORDER = [
     ("BATTLE_READY", "combat_ready"),
     ("NODE_POPUP", "node_popup"),
     ("MAP_IDLE", "map_idle"),
+    ("MAP_IDLE", "map_idle_open"),
 ]
 
 
@@ -87,8 +88,8 @@ def black_out_slot_hp(img, slot_index_0_based):
 
 def main():
     templates = vision.load_templates(config.TEMPLATE_PATHS)
-    assert len(templates) == 8, f"Expected 8 templates, got {len(templates)}"
-    print("[PASS] Loaded all 8 templates.")
+    assert len(templates) == 9, f"Expected 9 templates, got {len(templates)}"
+    print("[PASS] Loaded all 9 templates.")
 
     # 1. Verify FSM state classification across all 7 real screenshots
     for label, img_path, expected_state in SCREENSHOT_EXPECTATIONS:

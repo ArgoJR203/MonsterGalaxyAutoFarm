@@ -216,6 +216,7 @@ class FarmEngine:
                 user_data_dir=PROFILE_DIR,
                 headless=False,
                 viewport={"width": 1280, "height": 900},
+                device_scale_factor=1,
                 args=[
                     "--disable-background-timer-throttling",
                     "--disable-backgrounding-occluded-windows",
@@ -334,6 +335,59 @@ class FarmEngine:
                 self._log(f"[WARN] Capture error: {err}")
             return None
 
+    def _find_dom_canvas_on_page(self, page, fw: int, fh: int) -> dict | None:
+        """Searches main document and all iframes on `page` for the primary game <canvas>."""
+        if page is None or page.is_closed():
+            return None
+
+        best = None
+        best_area = 0.0
+        try:
+            frames = list(page.frames)
+        except Exception:
+            return None
+
+        for frame in frames:
+            try:
+                if frame.is_detached():
+                    continue
+                loc = frame.locator("canvas")
+                count = min(loc.count(), 8)
+                for i in range(count):
+                    box = loc.nth(i).bounding_box(timeout=500)
+                    if not box:
+                        continue
+                    w = float(box.get("width", 0.0))
+                    h = float(box.get("height", 0.0))
+                    if w > 300 and h > 300:
+                        area = w * h
+                        if area > best_area:
+                            best_area = area
+                            best = box
+            except Exception:
+                continue
+
+        if not best:
+            return None
+
+        cx = max(0, min(fw - 1, int(round(best["x"]))))
+        cy = max(0, min(fh - 1, int(round(best["y"]))))
+        cw = min(fw - cx, int(round(best["width"])))
+        ch = min(fh - cy, int(round(best["height"])))
+        if cw <= 300 or ch <= 300:
+            return None
+
+        ref_w, ref_h = config.TEMPLATE_REF_SIZE
+        return {
+            "offset_x": cx,
+            "offset_y": cy,
+            "width": cw,
+            "height": ch,
+            "scale": min(cw / ref_w, ch / ref_h),
+            "anchor": "dom_canvas",
+            "confidence": 1.0,
+        }
+
     def _ensure_canvas_lock(self, full_frame: np.ndarray) -> tuple[int, int, int, int] | None:
         fh, fw = full_frame.shape[:2]
         vp = (fw, fh)
@@ -344,50 +398,27 @@ class FarmEngine:
         if cached is not None and last_vp == vp:
             return cached
 
-        # 1. Prefer exact HTML5 <canvas> bounding rect from DOM (eliminates sidebars/padding drift)
-        detected = None
-        if self._page is not None and not self._page.is_closed():
+        # 1. Prefer exact HTML5 <canvas> bounding rect across main document and iframes
+        detected = self._find_dom_canvas_on_page(self._page, fw, fh)
+
+        # If game opened in another tab (e.g., OAuth/social login popup), switch to that tab
+        if detected is None and self._context is not None:
             try:
-                dom_rect = self._page.evaluate(
-                    """() => {
-                        let best = null;
-                        let bestArea = 0;
-                        for (const c of document.querySelectorAll('canvas')) {
-                            const r = c.getBoundingClientRect();
-                            if (r.width > 300 && r.height > 300) {
-                                const area = r.width * r.height;
-                                if (area > bestArea) {
-                                    bestArea = area;
-                                    best = {
-                                        x: Math.round(r.left),
-                                        y: Math.round(r.top),
-                                        w: Math.round(r.width),
-                                        h: Math.round(r.height),
-                                    };
-                                }
-                            }
-                        }
-                        return best;
-                    }"""
-                )
-                if dom_rect:
-                    cx = max(0, int(dom_rect["x"]))
-                    cy = max(0, int(dom_rect["y"]))
-                    cw = min(fw - cx, int(dom_rect["w"]))
-                    ch = min(fh - cy, int(dom_rect["h"]))
-                    if cw > 300 and ch > 300:
-                        ref_w, ref_h = config.TEMPLATE_REF_SIZE
-                        detected = {
-                            "offset_x": cx,
-                            "offset_y": cy,
-                            "width": cw,
-                            "height": ch,
-                            "scale": min(cw / ref_w, ch / ref_h),
-                            "anchor": "dom_canvas",
-                            "confidence": 1.0,
-                        }
+                pages = [p for p in self._context.pages if not p.is_closed() and p is not self._page]
             except Exception:
-                detected = None
+                pages = []
+            for other_page in pages:
+                cand = self._find_dom_canvas_on_page(other_page, fw, fh)
+                if cand is not None:
+                    self._page = other_page
+                    self._log(f"[BROWSER] Switched to active game tab: {other_page.url}")
+                    fresh = self._grab_page_bgr()
+                    if fresh is not None:
+                        ffh, ffw = fresh.shape[:2]
+                        cand = self._find_dom_canvas_on_page(other_page, ffw, ffh) or cand
+                        vp = (ffw, ffh)
+                    detected = cand
+                    break
 
         # 2. Fallback to multi-scale OpenCV canvas detection
         if detected is None:
@@ -434,7 +465,12 @@ class FarmEngine:
         full_frame = self._grab_page_bgr()
         if full_frame is None:
             return
+        prev_page = self._page
         offset = self._ensure_canvas_lock(full_frame)
+        if self._page is not prev_page:
+            regrab = self._grab_page_bgr()
+            if regrab is not None:
+                full_frame = regrab
         if offset is not None:
             ox, oy, cw, ch = offset
             canvas_img = full_frame[oy:oy + ch, ox:ox + cw]
@@ -481,7 +517,12 @@ class FarmEngine:
         if full_frame is None:
             return 0.5
 
+        prev_page = self._page
         offset = self._ensure_canvas_lock(full_frame)
+        if self._page is not prev_page:
+            regrab = self._grab_page_bgr()
+            if regrab is not None:
+                full_frame = regrab
         if offset is None:
             self._store_preview_frame(full_frame)
             with self._lock:
@@ -700,7 +741,12 @@ class FarmEngine:
             return 1.2
 
         # PRIORITY 6: Overworld Map -> Click Active Farm Node
-        if hit := vision.find_template(screen, self._templates["map_idle"], threshold, config.TEMPLATE_REF_SIZE):
+        hit = vision.find_template(
+            screen, self._templates["map_idle"], threshold, config.TEMPLATE_REF_SIZE
+        ) or vision.find_template(
+            screen, self._templates["map_idle_open"], threshold, config.TEMPLATE_REF_SIZE
+        )
+        if hit:
             with self._lock:
                 self._reset_battle_tracking()
                 self._current_fsm_state = "MAP_IDLE"

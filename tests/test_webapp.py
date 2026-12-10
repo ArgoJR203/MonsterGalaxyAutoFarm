@@ -524,34 +524,41 @@ def test_multi_island_map_idle():
         ("Island 1", os.path.join(base_dir, "media_1795520207439_0f0467a8.jpg")),
         ("Island 1 Return", os.path.join(base_dir, "media_1795520233171_a99e1901.jpg")),
         ("Island 2", os.path.join(base_dir, "media_1795765699457_328d0dfd.jpg")),
+        ("Island 2 (Snow Event)", os.path.join(base_dir, "media_1796150356006_1c9403ae.jpg")),
+        ("Island 1 (Snow Event)", os.path.join(base_dir, "media_1796150810382_4ee865e1.jpg")),
     ]
     if not all(os.path.exists(p) for _, p in island_paths):
         print("[SKIP] Island reference screenshots not present; skipping multi-island map_idle check.")
         return
 
     templates = vision.load_templates(config.TEMPLATE_PATHS)
+
+    def match_map_idle(im):
+        return vision.find_template(
+            im, templates["map_idle"], config.CONFIDENCE_THRESHOLD, config.TEMPLATE_REF_SIZE
+        ) or vision.find_template(
+            im, templates["map_idle_open"], config.CONFIDENCE_THRESHOLD, config.TEMPLATE_REF_SIZE
+        )
+
     for label, path in island_paths:
         im = cv2.imread(path, cv2.IMREAD_COLOR)
         assert im is not None, f"Failed to load {path}"
-        hit = vision.find_template(
-            im, templates["map_idle"], config.CONFIDENCE_THRESHOLD, config.TEMPLATE_REF_SIZE
-        )
+        hit = match_map_idle(im)
         assert hit is not None and hit[2] >= config.CONFIDENCE_THRESHOLD, (
-            f"{label}: expected map_idle match >= {config.CONFIDENCE_THRESHOLD}, got {hit}"
+            f"{label}: expected map_idle/map_idle_open match >= {config.CONFIDENCE_THRESHOLD}, got {hit}"
         )
 
-    # Also verify 0.75x scale on Island 2
-    im2 = cv2.imread(island_paths[2][1], cv2.IMREAD_COLOR)
-    h2, w2 = im2.shape[:2]
-    im2_075 = cv2.resize(im2, (int(round(w2 * 0.75)), int(round(h2 * 0.75))), interpolation=cv2.INTER_AREA)
-    hit2_075 = vision.find_template(
-        im2_075, templates["map_idle"], config.CONFIDENCE_THRESHOLD, config.TEMPLATE_REF_SIZE
-    )
-    assert hit2_075 is not None and hit2_075[2] >= config.CONFIDENCE_THRESHOLD, (
-        f"Island 2 [0.75x]: expected map_idle match, got {hit2_075}"
-    )
+    # Also verify 0.75x scale on Island 2 and both Snow Event maps
+    for label, path in island_paths[2:]:
+        im2 = cv2.imread(path, cv2.IMREAD_COLOR)
+        h2, w2 = im2.shape[:2]
+        im2_075 = cv2.resize(im2, (int(round(w2 * 0.75)), int(round(h2 * 0.75))), interpolation=cv2.INTER_AREA)
+        hit2_075 = match_map_idle(im2_075)
+        assert hit2_075 is not None and hit2_075[2] >= config.CONFIDENCE_THRESHOLD, (
+            f"{label} [0.75x]: expected map_idle/map_idle_open match, got {hit2_075}"
+        )
 
-    # Verify map_idle does NOT trigger on battle screens
+    # Verify neither map_idle nor map_idle_open triggers on battle screens
     battle_paths = [
         os.path.join(base_dir, "media_1795520215639_00426446.jpg"),
         os.path.join(base_dir, "media_1795520218061_f52e6ab0.jpg"),
@@ -563,10 +570,8 @@ def test_multi_island_map_idle():
     for p in battle_paths:
         if os.path.exists(p):
             bim = cv2.imread(p, cv2.IMREAD_COLOR)
-            fp = vision.find_template(
-                bim, templates["map_idle"], config.CONFIDENCE_THRESHOLD, config.TEMPLATE_REF_SIZE
-            )
-            assert fp is None, f"Unexpected map_idle false positive on battle screen {p}: {fp}"
+            fp = match_map_idle(bim)
+            assert fp is None, f"Unexpected map_idle/map_idle_open false positive on battle screen {p}: {fp}"
 
     # Verify NODE_POPUP still beats MAP_IDLE on popup screenshot
     popup_path = os.path.join(base_dir, "media_1795520210855_5e9fa74d.jpg")

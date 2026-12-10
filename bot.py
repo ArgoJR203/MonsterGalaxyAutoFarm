@@ -302,8 +302,13 @@ def run_farming_loop() -> None:
                 time.sleep(1.2)
 
             # PRIORITY 6: Overworld Map -> Click Target Farm Node
-            elif hit := vision.find_template(
-                screen, templates["map_idle"], config.CONFIDENCE_THRESHOLD, config.TEMPLATE_REF_SIZE
+            elif hit := (
+                vision.find_template(
+                    screen, templates["map_idle"], config.CONFIDENCE_THRESHOLD, config.TEMPLATE_REF_SIZE
+                )
+                or vision.find_template(
+                    screen, templates["map_idle_open"], config.CONFIDENCE_THRESHOLD, config.TEMPLATE_REF_SIZE
+                )
             ):
                 turns_in_battle = 0
                 active_slot = None
