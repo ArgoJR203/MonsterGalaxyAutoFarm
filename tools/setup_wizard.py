@@ -16,7 +16,8 @@ import vision
 
 
 TEMPLATE_INSTRUCTIONS = [
-    ("map_idle", "templates/map_anchor.png", "On any overworld MAP screen, drag a box around the top-left gold-bordered downward chevron button."),
+    ("map_idle", "templates/map_anchor.png", "On any overworld MAP screen (sidebar collapsed), drag a box around the top-left gold-bordered downward chevron ('v') button."),
+    ("map_idle_open", "templates/map_anchor_open.png", "On any overworld MAP screen (sidebar expanded), drag a box around the top-left gold-bordered upward chevron ('^') button."),
     ("node_popup", "templates/popup_go.png", "Open the node popup and drag a box around the light-blue 'GO!' button."),
     ("select_moga", "templates/choose_moga.png", "Enter battle and drag a box around the 'CHOOSE YOUR MOGA' text."),
     ("combat_ready", "templates/battle_red_go.png", "Pick a Moga and drag a box around the large red 'GO!' button."),

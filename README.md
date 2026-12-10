@@ -48,7 +48,8 @@ MonsterGalaxyAutoFarm/
     ├── battle_capture.png
     ├── battle_red_go.png
     ├── popup_go.png
-    └── map_anchor.png        # Universal overworld top-left chevron anchor (all islands)
+    ├── map_anchor.png        # Overworld sidebar chevron (collapsed 'v', opaque against snow/weather)
+    └── map_anchor_open.png   # Overworld sidebar chevron (expanded '^', opaque against snow/weather)
 ```
 
 ---
